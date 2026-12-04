@@ -14,6 +14,10 @@ on:
         description: "Mark the GitHub release as a pre-release"
         type: boolean
         default: false
+      manifest_only:
+        description: "Skip the build; push the manifest from the existing release of the current AssemblyInfo version"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -27,6 +31,7 @@ env:
 
 jobs:
   release:
+    if: ${{ inputs.manifest_only != true }}
     runs-on: windows-latest
     outputs:
       version: ${{ steps.pkg.outputs.version }}
@@ -102,33 +107,37 @@ jobs:
   # Pushes the manifest to a branch on <owner>/nina.plugin.manifests (fork of isbeorn/nina.plugin.manifests). Needs a MANIFESTS_PAT secret with Contents: write on the fork.
   manifest-branch:
     needs: release
-    if: ${{ !inputs.prerelease }}
+    if: >-
+      ${{ !cancelled() && inputs.prerelease != true &&
+      (needs.release.result == 'success' || (needs.release.result == 'skipped' && inputs.manifest_only == true)) }}
     runs-on: ubuntu-latest
     env:
       PAT: ${{ secrets.MANIFESTS_PAT }}
       FORK: ${{ github.repository_owner }}/nina.plugin.manifests
-      VERSION: ${{ needs.release.outputs.version }}
-      PLUGIN_NAME: ${{ needs.release.outputs.name }}
     steps:
       - name: Check for MANIFESTS_PAT
         id: check
         run: |
           if [ -z "$PAT" ]; then
-            echo "MANIFESTS_PAT secret not set; skipping manifest branch." >> "$GITHUB_STEP_SUMMARY"
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "::error::MANIFESTS_PAT secret is not set; cannot push the manifest branch."
+            exit 1
           fi
 
-      - name: Download manifest
-        if: steps.check.outputs.ok == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          name: plugin-${{ needs.release.outputs.version }}
-          path: dl
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read plugin version and name
+        run: |
+          info=Naztronomy.NINA.RemoteTelemetry/Properties/AssemblyInfo.cs
+          echo "VERSION=$(grep -oP 'AssemblyFileVersion\("\K[^"]+' "$info")" >> "$GITHUB_ENV"
+          echo "PLUGIN_NAME=$(grep -oP 'AssemblyTitle\("\K[^"]+' "$info")" >> "$GITHUB_ENV"
+
+      - name: Download manifest from release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "v$VERSION" --repo "${{ github.repository }}" --pattern '*.manifest.json' --dir dl
 
       - name: Commit manifest to fork branch
-        if: steps.check.outputs.ok == 'true'
         run: |
           set -euo pipefail
           first=$(echo "${PLUGIN_NAME:0:1}" | tr '[:upper:]' '[:lower:]')
