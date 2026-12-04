@@ -17,8 +17,8 @@ using System.Runtime.InteropServices;
 [assembly: Guid("6d2b8f3e-41c7-4a9e-b5d2-9c7e1f04a3b8")]
 
 // [MANDATORY] The assembly versioning. Increment for each new release build of the plugin.
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("0.9.0.0")]
+[assembly: AssemblyFileVersion("0.9.0.0")]
 
 // [MANDATORY] The name of the plugin as shown in NINA.
 [assembly: AssemblyTitle("Remote Telemetry")]
