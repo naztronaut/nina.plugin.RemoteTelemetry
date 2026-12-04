@@ -72,7 +72,7 @@ jobs:
           $name = '${{ steps.pkg.outputs.name }}'
           $changelog = Get-Content CHANGELOG.md -Raw
           $section = ''
-          $pattern = '(?ms)^## ' + [regex]::Escape($version) + '[ \t]*\r?\n(.*?)(?=^## |\z)'
+          $pattern = '(?ms)^## v?' + [regex]::Escape($version) + '\b[^\r\n]*\r?\n(.*?)(?=^## |\z)'
           if ($changelog -match $pattern) { $section = $Matches[1].Trim() }
           if (-not $section) { $section = "See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)." }
           $manifestDir = "manifests/$($name.Substring(0,1).ToLower())/$name/${{ env.NINA_VERSION_FOLDER }}/$version"

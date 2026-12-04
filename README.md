@@ -126,6 +126,10 @@ Invoke-RestMethod http://astro-pc:8787/api/v1/status -Headers @{ 'X-Api-Key' = '
 - Requests are limited to 16 KB headers, 10 s, and 32 concurrent connections. Static files are served only from an embedded allow-list.
 -
 
+## License
+
+Remote Telemetry is licensed under the [Mozilla Public License 2.0](LICENSE).
+
 ## Authors
 
 - **Nazmus Nasir** - [Naztronomy](https://www.naztronomy.com)
