@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Beta
 
 ### Added
 

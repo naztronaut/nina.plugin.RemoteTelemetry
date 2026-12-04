@@ -24,7 +24,7 @@ To produce a release zip + manifest locally: `./Package-Plugin.ps1` (output in `
 1. Bump `AssemblyVersion`/`AssemblyFileVersion` in `Properties/AssemblyInfo.cs` and add a `## <version>` section to `CHANGELOG.md`.
 2. Either push a tag `v<version>` (e.g. `git tag v1.1.0.0; git push origin v1.1.0.0`) or run the **Release** workflow from the Actions tab.
 3. The workflow builds the DLL and publishes a GitHub release with the plugin zip and its NINA `manifest.json` (Installer URL and SHA256 already filled in).
-4. Copy the manifest to `manifests/r/Remote Telemetry/3.0.0/<version>/manifest.json` in a fork of [nina.plugin.manifests](https://github.com/isbeorn/nina.plugin.manifests) and open a pull request.
+4. Copy the manifest to `manifests/r/Remote Telemetry/3.0.0/<version>/manifest.json` in a fork of [nina.plugin.manifests](https://github.com/isbeorn/nina.plugin.manifests) and open a pull request. If the `MANIFESTS_PAT` secret is set, the workflow pushes this to a `remote-telemetry-<version>` branch on your fork and links the PR in the run summary.
 
 ## Settings
 

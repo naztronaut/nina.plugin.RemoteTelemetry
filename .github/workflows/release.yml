@@ -28,6 +28,9 @@ env:
 jobs:
   release:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.pkg.outputs.version }}
+      name: ${{ steps.pkg.outputs.name }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -95,3 +98,64 @@ jobs:
         with:
           name: plugin-${{ steps.pkg.outputs.version }}
           path: artifacts/release/*
+
+  # Pushes the manifest to a branch on <owner>/nina.plugin.manifests (fork of isbeorn/nina.plugin.manifests). Needs a MANIFESTS_PAT secret with Contents: write on the fork.
+  manifest-branch:
+    needs: release
+    if: ${{ !inputs.prerelease }}
+    runs-on: ubuntu-latest
+    env:
+      PAT: ${{ secrets.MANIFESTS_PAT }}
+      FORK: ${{ github.repository_owner }}/nina.plugin.manifests
+      VERSION: ${{ needs.release.outputs.version }}
+      PLUGIN_NAME: ${{ needs.release.outputs.name }}
+    steps:
+      - name: Check for MANIFESTS_PAT
+        id: check
+        run: |
+          if [ -z "$PAT" ]; then
+            echo "MANIFESTS_PAT secret not set; skipping manifest branch." >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download manifest
+        if: steps.check.outputs.ok == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: plugin-${{ needs.release.outputs.version }}
+          path: dl
+
+      - name: Commit manifest to fork branch
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          first=$(echo "${PLUGIN_NAME:0:1}" | tr '[:upper:]' '[:lower:]')
+          dest="manifests/$first/$PLUGIN_NAME/$NINA_VERSION_FOLDER/$VERSION"
+          branch="remote-telemetry-$VERSION"
+
+          git clone --quiet "https://x-access-token:${PAT}@github.com/${FORK}.git" manifests-repo
+          cd manifests-repo
+          git remote add upstream https://github.com/isbeorn/nina.plugin.manifests.git
+          git fetch --quiet upstream main
+          git checkout -B "$branch" upstream/main
+
+          mkdir -p "$dest"
+          cp ../dl/*.manifest.json "$dest/manifest.json"
+
+          npm install --silent
+          # Validates every manifest against the schema; exits non-zero on any failure.
+          node gather.js | tail -n 5
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$dest/manifest.json"
+          git commit -m "Add $PLUGIN_NAME $VERSION"
+          git push --force origin "$branch"
+
+          {
+            echo "Manifest pushed to \`$FORK:$branch\` at \`$dest/manifest.json\`."
+            echo ""
+            echo "Open the PR: https://github.com/isbeorn/nina.plugin.manifests/compare/main...${FORK%%/*}:nina.plugin.manifests:$branch?expand=1"
+          } >> "$GITHUB_STEP_SUMMARY"
