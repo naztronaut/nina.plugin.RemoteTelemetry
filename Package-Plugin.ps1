@@ -16,15 +16,26 @@
 
 .PARAMETER InstallerUrl
     The public URL the release .zip will be downloadable from. Written into the
-    manifest's Installer.URL. Can be left empty and filled in later.
+    manifest's Installer.URL. Defaults to the GitHub release asset URL
+    <ReleaseBaseUrl>/v<version>/<zip name>.
+
+.PARAMETER ReleaseBaseUrl
+    Base of the GitHub release download URL. Defaults to the "Repository" assembly
+    metadata + /releases/download.
+
+.PARAMETER ExpectedVersion
+    If set, fails unless AssemblyFileVersion equals this value (a leading "v" is ignored).
+    Used by CI to make sure the git tag matches the plugin version.
 
 .EXAMPLE
-    ./Package-Plugin.ps1 -InstallerUrl "https://github.com/Naztronaut/NINA-Remote-Telemetry/releases/download/v1.0.0.0/Naztronomy.NINA.RemoteTelemetry-1.0.0.0.zip"
+    ./Package-Plugin.ps1
 #>
 [CmdletBinding()]
 param(
     [string]$Configuration = 'Release',
-    [string]$InstallerUrl = ''
+    [string]$InstallerUrl = '',
+    [string]$ReleaseBaseUrl = '',
+    [string]$ExpectedVersion = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,7 +59,7 @@ function Get-Meta([string]$key) {
     $escaped = [regex]::Escape($key)
     # Verbatim (@"...") first, then a normal string.
     $verbatim = '(?s)AssemblyMetadata\("' + $escaped + '",\s*@"((?:[^"]|"")*)"\)'
-    if ($info -match $verbatim) { return ($Matches[1] -replace '""', '"') }
+    if ($info -match $verbatim) { return ($Matches[1] -replace '""', '"' -replace "`r`n", "`n") }
     $normal = 'AssemblyMetadata\("' + $escaped + '",\s*"((?:\\.|[^"\\])*)"\)'
     if ($info -match $normal) { return ($Matches[1] -replace '\\"', '"' -replace '\\\\', '\') }
     return ''
@@ -75,8 +86,17 @@ if ([string]::IsNullOrWhiteSpace($guid) -or [string]::IsNullOrWhiteSpace($versio
     throw "Could not read GUID/version from $assemblyInfoPath"
 }
 
+if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+    throw "AssemblyFileVersion '$version' must have four numeric parts (Major.Minor.Patch.Build)."
+}
+
+$ExpectedVersion = $ExpectedVersion -replace '^v', ''
+if ($ExpectedVersion -and $ExpectedVersion -ne $version) {
+    throw "Version mismatch: expected '$ExpectedVersion' but AssemblyFileVersion is '$version'. Update Properties/AssemblyInfo.cs or the tag."
+}
+
 Write-Host "Building $assemblyName $version ($Configuration)..."
-& dotnet build $projectFile -c $Configuration
+& dotnet build $projectFile -c $Configuration -p:ContinuousIntegrationBuild=$([bool]$env:CI)
 if ($LASTEXITCODE -ne 0) { throw "dotnet build failed with exit code $LASTEXITCODE" }
 
 $dll = Join-Path $projectDir "bin\$Configuration\$targetFramework\$assemblyName.dll"
@@ -99,6 +119,13 @@ if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force 
 Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $zipPath -Force
 
 $checksum = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+
+if ([string]::IsNullOrWhiteSpace($InstallerUrl)) {
+    if ([string]::IsNullOrWhiteSpace($ReleaseBaseUrl)) {
+        $ReleaseBaseUrl = (Get-Meta 'Repository').TrimEnd('/') + '/releases/download'
+    }
+    $InstallerUrl = "$($ReleaseBaseUrl.TrimEnd('/'))/v$version/$(Split-Path -Leaf $zipPath)"
+}
 
 $tags = @()
 $tagString = Get-Meta 'Tags'
@@ -134,14 +161,23 @@ $manifest = [ordered]@{
 }
 
 $manifestPath = Join-Path $release "$assemblyName-$version.manifest.json"
-$manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath -Encoding utf8
+# UTF-8 without BOM so the manifest repository's validator can parse it.
+[System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding $false))
 
 Write-Host ''
 Write-Host "Created:"
 Write-Host "  $zipPath"
 Write-Host "  $manifestPath"
 Write-Host "  SHA256: $checksum"
-if ([string]::IsNullOrWhiteSpace($InstallerUrl)) {
-    Write-Warning "Installer.URL is empty. Re-run with -InstallerUrl once the release asset URL is known, or edit the manifest."
+Write-Host "  Installer.URL: $InstallerUrl"
+
+if ($env:GITHUB_OUTPUT) {
+    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value @(
+        "version=$version"
+        "tag=v$version"
+        "name=$name"
+        "zip=$zipPath"
+        "manifest=$manifestPath"
+    )
 }
 

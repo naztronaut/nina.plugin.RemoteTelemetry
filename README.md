@@ -17,7 +17,14 @@ dotnet build -c Release
 
 The build copies the DLL to `%LOCALAPPDATA%\NINA\Plugins\3.0.0\Naztronomy.NINA.RemoteTelemetry`. Restart NINA, then open **Options → Plugins → Remote Telemetry**.
 
-To produce a release zip + manifest: `./Package-Plugin.ps1 -InstallerUrl <release-zip-url>`.
+To produce a release zip + manifest locally: `./Package-Plugin.ps1` (output in `artifacts/release`).
+
+### Releasing
+
+1. Bump `AssemblyVersion`/`AssemblyFileVersion` in `Properties/AssemblyInfo.cs` and add a `## <version>` section to `CHANGELOG.md`.
+2. Either push a tag `v<version>` (e.g. `git tag v1.1.0.0; git push origin v1.1.0.0`) or run the **Release** workflow from the Actions tab.
+3. The workflow builds the DLL and publishes a GitHub release with the plugin zip and its NINA `manifest.json` (Installer URL and SHA256 already filled in).
+4. Copy the manifest to `manifests/r/Remote Telemetry/3.0.0/<version>/manifest.json` in a fork of [nina.plugin.manifests](https://github.com/isbeorn/nina.plugin.manifests) and open a pull request.
 
 ## Settings
 
