@@ -7,11 +7,11 @@ name: Release
 on:
   push:
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+.[0-9]+'
+      - "v[0-9]+.[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
     inputs:
       prerelease:
-        description: 'Mark the GitHub release as a pre-release'
+        description: "Mark the GitHub release as a pre-release"
         type: boolean
         default: false
 
@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NINA_VERSION_FOLDER: '3.0.0'
+  NINA_VERSION_FOLDER: "3.0.0"
 
 jobs:
   release:
@@ -35,7 +35,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: "8.0.x"
 
       - name: Build and package
         id: pkg
